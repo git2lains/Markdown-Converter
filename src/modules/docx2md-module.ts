@@ -12,21 +12,18 @@ export function createModule(): ModuleController {
       let assetMode: AssetMode = isWebDAVReady() ? 'webdav' : 'placeholder';
 
       workspace = createToMdWorkspace(container, {
-        title: 'DOCX → Markdown',
-        subtitle: '浏览器端解析 Word (.docx) 标题、列表、表格及嵌入图片/附件，转换为干净的 LLM 上下文。',
         accept: '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        dropLabel: '拖拽 .docx 文件到此处，或点击选择文件（支持多文件合并）',
-        dropHint: '支持复杂表格规范化、嵌入图片及 word/embeddings 附件提取',
+        dropLabel: '拖入或点击选择 .docx 文件',
         multiple: true,
         renderOptionsHtml: () => `
-          <div class="options-bar">
-            <label class="field">
-              <span>图片与嵌入附件处理策略</span>
+          <div class="control-row">
+            <label class="ctrl">
+              <span>图片策略</span>
               <select class="select" data-opt="assetMode">
-                <option value="webdav" ${assetMode === 'webdav' ? 'selected' : ''}>WebDAV 上传并嵌入 URL（推荐）</option>
-                <option value="placeholder" ${assetMode === 'placeholder' ? 'selected' : ''}>本地占位符（assets/xxx + 资源下载）</option>
-                <option value="base64" ${assetMode === 'base64' ? 'selected' : ''}>Base64 内联（仅建议极小文档，会大幅增加 Token）</option>
-                <option value="strip" ${assetMode === 'strip' ? 'selected' : ''}>仅保留文字描述 [图片: xxx]（极简省 Token）</option>
+                <option value="webdav" ${assetMode === 'webdav' ? 'selected' : ''}>WebDAV 图床</option>
+                <option value="placeholder" ${assetMode === 'placeholder' ? 'selected' : ''}>本地占位</option>
+                <option value="base64" ${assetMode === 'base64' ? 'selected' : ''}>Base64</option>
+                <option value="strip" ${assetMode === 'strip' ? 'selected' : ''}>忽略图片</option>
               </select>
             </label>
           </div>
@@ -46,7 +43,7 @@ export function createModule(): ModuleController {
         onConvertFiles: async (files, { setStatus }) => {
           const webdavCfg = getWebDAVConfig();
           if (assetMode === 'webdav' && !isWebDAVReady(webdavCfg)) {
-            throw new Error('当前选择了“WebDAV 上传”，但尚未配置或启用 WebDAV。请先点击右上角配置，或切换为“本地占位符”。');
+            throw new Error('请先在右上角配置 WebDAV，或切换图片策略为“本地占位”。');
           }
 
           const allParts: string[] = [];
@@ -61,18 +58,14 @@ export function createModule(): ModuleController {
               webdavConfig: webdavCfg,
               onProgress: (msg) => setStatus(`[${i + 1}/${files.length}] ${msg}`, 'info'),
             });
-            if (files.length > 1) {
-              allParts.push(`<!-- source: ${file.name} -->\n\n${res.markdown}`);
-            } else {
-              allParts.push(res.markdown);
-            }
+            allParts.push(files.length > 1 ? `<!-- ${file.name} -->\n\n${res.markdown}` : res.markdown);
             allAssets.push(...res.assets);
             allWarnings.push(...res.warnings);
           }
 
           return {
             rawMarkdown: allParts.join('\n\n---\n\n'),
-            sourceName: files.length === 1 ? files[0].name : `merged-${files.length}-docs.docx`,
+            sourceName: files.length === 1 ? files[0].name : `merged-${files.length}.docx`,
             assets: allAssets,
             warnings: allWarnings,
           };

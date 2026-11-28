@@ -16,7 +16,6 @@ export function createModule(): ModuleController {
 
       const convertBuffers = (inputs: { name: string; buffer: ArrayBuffer | string }[]) => {
         const blocks: string[] = [];
-        const infoParts: string[] = [];
         for (const item of inputs) {
           const res = convertCsvToMd(item.buffer, {
             encoding,
@@ -24,73 +23,61 @@ export function createModule(): ModuleController {
             alignment,
             firstRowAsHeader,
           });
-          if (inputs.length > 1) {
-            blocks.push(`## ${item.name}\n\n${res.markdown}`);
-          } else {
-            blocks.push(res.markdown);
-          }
-          infoParts.push(`${item.name} (${res.rowCount} 行 × ${res.colCount} 列, ${res.detectedEncoding})`);
+          blocks.push(inputs.length > 1 ? `## ${item.name}\n\n${res.markdown}` : res.markdown);
         }
         return {
           rawMarkdown: blocks.join('\n\n'),
-          sourceName: inputs.length === 1 ? inputs[0].name : `merged-${inputs.length}-tables.csv`,
-          warnings: infoParts.length > 0 ? [`已解析：${infoParts.join('；')}`] : [],
+          sourceName: inputs.length === 1 ? inputs[0].name : `merged-${inputs.length}.csv`,
         };
       };
 
       workspace = createToMdWorkspace(container, {
-        title: 'CSV / TSV → Markdown',
-        subtitle: '自动识别 UTF-8 / GB18030(GBK) 编码与分隔符，将 CSV 转为标准 GFM 对齐表格。',
         accept: '.csv,.tsv,.txt,text/csv,text/tab-separated-values',
-        dropLabel: '拖拽 .csv / .tsv 文件到此处，或点击选择文件（支持多文件合并）',
-        dropHint: '支持直接从 Excel 复制后在下方快速粘贴制表符数据',
+        dropLabel: '拖入或点击选择 .csv / .tsv 文件',
         multiple: true,
         renderOptionsHtml: () => `
-          <div class="options-bar">
-            <label class="field">
-              <span>文件编码</span>
-              <select class="select" data-opt="encoding">
-                <option value="auto" selected>自动检测（UTF-8 / GB18030）</option>
-                <option value="utf-8">UTF-8</option>
-                <option value="gb18030">GB18030 / GBK</option>
-                <option value="utf-16le">UTF-16 LE</option>
-              </select>
-            </label>
-            <label class="field">
-              <span>分隔符</span>
-              <select class="select" data-opt="delimiter">
-                <option value="" selected>自动检测</option>
-                <option value=",">逗号 (,)</option>
-                <option value="\t">制表符 (Tab)</option>
-                <option value=";">分号 (;)</option>
-                <option value="|">竖线 (|)</option>
-              </select>
-            </label>
-            <label class="field">
-              <span>列对齐方式</span>
-              <select class="select" data-opt="alignment">
-                <option value="auto-number" selected>自动（数字右对齐）</option>
-                <option value="left">全部左对齐</option>
-                <option value="center">全部居中</option>
-                <option value="right">全部右对齐</option>
-              </select>
-            </label>
-            <label class="field-inline" style="margin-top:16px;">
-              <input type="checkbox" data-opt="firstRowAsHeader" checked />
-              <span>首行作为表头</span>
-            </label>
+          <div class="control-row">
+            <div class="toolbar-group">
+              <label class="ctrl">
+                <span>编码</span>
+                <select class="select" data-opt="encoding">
+                  <option value="auto" selected>自动</option>
+                  <option value="utf-8">UTF-8</option>
+                  <option value="gb18030">GB18030</option>
+                  <option value="utf-16le">UTF-16</option>
+                </select>
+              </label>
+              <label class="ctrl">
+                <span>分隔符</span>
+                <select class="select" data-opt="delimiter">
+                  <option value="" selected>自动</option>
+                  <option value=",">,</option>
+                  <option value="\t">Tab</option>
+                  <option value=";">;</option>
+                  <option value="|">|</option>
+                </select>
+              </label>
+              <label class="ctrl">
+                <span>对齐</span>
+                <select class="select" data-opt="alignment">
+                  <option value="auto-number" selected>自动</option>
+                  <option value="left">左</option>
+                  <option value="center">中</option>
+                  <option value="right">右</option>
+                </select>
+              </label>
+              <label class="field-inline">
+                <input type="checkbox" data-opt="firstRowAsHeader" checked />
+                <span>首行表头</span>
+              </label>
+            </div>
+            <button type="button" class="btn btn-sm" data-opt="toggle-paste">粘贴文本</button>
           </div>
-
-          <div style="margin-top:12px;">
-            <details>
-              <summary style="cursor:pointer; font-size:0.84rem; color:var(--text-muted);">或者直接粘贴 CSV / Excel 制表符文本</summary>
-              <div style="margin-top:8px; display:flex; flex-direction:column; gap:8px;">
-                <textarea class="textarea" style="min-height:110px;" data-opt="paste-csv" placeholder="姓名,部门,季度评分&#10;张三,研发部,95&#10;李四,产品部,92"></textarea>
-                <div>
-                  <button type="button" class="btn btn-sm btn-primary" data-opt="run-paste">转换粘贴的文本</button>
-                </div>
-              </div>
-            </details>
+          <div data-opt="paste-box" style="display:none; margin-top:8px;">
+            <textarea class="textarea" style="min-height:100px;" data-opt="paste-csv" placeholder="粘贴 CSV 或 Excel 复制的制表符文本..."></textarea>
+            <div style="margin-top:6px;">
+              <button type="button" class="btn btn-sm btn-primary" data-opt="run-paste">转换</button>
+            </div>
           </div>
         `,
         onOptionsMounted: (optionsEl) => {
@@ -98,6 +85,8 @@ export function createModule(): ModuleController {
           const delSel = optionsEl.querySelector('[data-opt="delimiter"]') as HTMLSelectElement;
           const alignSel = optionsEl.querySelector('[data-opt="alignment"]') as HTMLSelectElement;
           const headerChk = optionsEl.querySelector('[data-opt="firstRowAsHeader"]') as HTMLInputElement;
+          const pasteToggle = optionsEl.querySelector('[data-opt="toggle-paste"]') as HTMLButtonElement;
+          const pasteBox = optionsEl.querySelector('[data-opt="paste-box"]') as HTMLElement;
           const pasteArea = optionsEl.querySelector('[data-opt="paste-csv"]') as HTMLTextAreaElement;
           const pasteBtn = optionsEl.querySelector('[data-opt="run-paste"]') as HTMLButtonElement;
 
@@ -127,6 +116,10 @@ export function createModule(): ModuleController {
             firstRowAsHeader = headerChk.checked;
             triggerReconvert();
           });
+          pasteToggle.addEventListener('click', () => {
+            const visible = pasteBox.style.display !== 'none';
+            pasteBox.style.display = visible ? 'none' : 'block';
+          });
           pasteBtn.addEventListener('click', async () => {
             const raw = pasteArea.value;
             if (!raw.trim()) return;
@@ -138,11 +131,7 @@ export function createModule(): ModuleController {
           lastInputs = await Promise.all(
             files.map(async (f) => ({ name: f.name, buffer: await f.arrayBuffer() })),
           );
-          const out = convertBuffers(lastInputs);
-          return {
-            rawMarkdown: out.rawMarkdown,
-            sourceName: out.sourceName,
-          };
+          return convertBuffers(lastInputs);
         },
       });
 

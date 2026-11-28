@@ -11,11 +11,8 @@ import {
 import { estimateTokens, formatForLLM } from '../utils/llm';
 
 export interface ToMdWorkspaceConfig {
-  title: string;
-  subtitle: string;
   accept: string;
   dropLabel: string;
-  dropHint: string;
   multiple?: boolean;
   renderOptionsHtml?: () => string;
   onOptionsMounted?: (optionsEl: HTMLElement) => void;
@@ -46,65 +43,50 @@ export function createToMdWorkspace(
   };
 
   container.innerHTML = `
-    <div class="workspace-header">
-      <div>
-        <h2>${cfg.title}</h2>
-        <p class="workspace-subtitle">${cfg.subtitle}</p>
-      </div>
-      <div class="toolbar-group">
-        <button type="button" class="btn btn-sm" data-action="insert-webdav-asset">上传图片/文件插入 URL</button>
-        <input type="file" data-role="extra-asset-input" style="display:none;" multiple />
-      </div>
-    </div>
-
-    <div class="panel">
-      <div class="dropzone" data-role="dropzone">
-        <div class="dropzone-title">${cfg.dropLabel}</div>
-        <div class="dropzone-sub">${cfg.dropHint}</div>
-      </div>
+    <div class="workspace-card">
+      <div class="dropzone dropzone-compact" data-role="dropzone">${cfg.dropLabel}</div>
       <input type="file" data-role="file-input" accept="${cfg.accept}" ${cfg.multiple ? 'multiple' : ''} style="display:none;" />
       <div data-role="module-options"></div>
       <div data-role="status" class="status-banner" style="display:none;"></div>
-    </div>
 
-    <div class="panel" style="margin-top: 16px;">
-      <div class="toolbar">
+      <div class="editor-bar">
         <div class="toolbar-group">
+          <span class="meta-text" data-role="metrics">0 Tokens</span>
           <label class="field-inline">
             <input type="checkbox" data-llm="compactWhitespace" checked />
-            <span>压缩多余空行</span>
-          </label>
-          <label class="field-inline">
-            <input type="checkbox" data-llm="addFrontmatter" />
-            <span>YAML 元信息</span>
+            <span>精简空行</span>
           </label>
           <label class="field-inline">
             <input type="checkbox" data-llm="wrapXmlTag" />
-            <span>&lt;document&gt; 标签包裹（LLM推荐）</span>
+            <span>&lt;document&gt;</span>
+          </label>
+          <label class="field-inline">
+            <input type="checkbox" data-llm="addFrontmatter" />
+            <span>YAML</span>
           </label>
         </div>
 
         <div class="toolbar-group">
-          <button type="button" class="btn btn-sm" data-action="toggle-preview">切换预览</button>
-          <button type="button" class="btn btn-sm" data-action="copy-md">复制 Markdown</button>
+          <button type="button" class="btn btn-sm" data-action="insert-webdav-asset">上传插图</button>
+          <input type="file" data-role="extra-asset-input" style="display:none;" multiple />
+          <button type="button" class="btn btn-sm" data-action="toggle-preview">预览</button>
+          <button type="button" class="btn btn-sm" data-action="copy-md">复制</button>
           <button type="button" class="btn btn-sm btn-primary" data-action="download-md">下载 .md</button>
         </div>
       </div>
 
-      <div class="metrics-bar" data-role="metrics">约 0 Tokens · 0 字符 · 0 行</div>
-
       <textarea
         class="textarea"
         data-role="output-editor"
-        placeholder="转换后的 Markdown 将显示在这里，可直接编辑并复制给 LLM..."
+        placeholder="转换结果..."
       ></textarea>
       <div class="md-preview" data-role="preview-box" style="display:none;"></div>
 
-      <div class="assets-panel" data-role="assets-panel" style="display:none;">
-        <div class="toolbar">
-          <strong style="font-size:0.9rem;">提取的图片与嵌入附件（<span data-role="assets-count">0</span>）</strong>
+      <div class="assets-strip" data-role="assets-panel" style="display:none;">
+        <div class="editor-bar">
+          <span class="meta-text">附件 (<span data-role="assets-count">0</span>)</span>
           <button type="button" class="btn btn-sm" data-action="upload-all-webdav" style="display:none;">
-            一键补传至 WebDAV 并替换链接
+            补传 WebDAV
           </button>
         </div>
         <div class="asset-list" data-role="asset-list"></div>
@@ -142,7 +124,7 @@ export function createToMdWorkspace(
 
   const updateMetrics = () => {
     const m = estimateTokens(editor.value);
-    metricsEl.textContent = `约 ${m.estimatedTokens.toLocaleString()} Tokens · ${m.chars.toLocaleString()} 字符 · ${m.lines.toLocaleString()} 行`;
+    metricsEl.textContent = `${m.estimatedTokens.toLocaleString()} Tokens · ${m.chars.toLocaleString()} 字`;
   };
 
   const renderPreviewIfActive = async () => {
@@ -165,62 +147,48 @@ export function createToMdWorkspace(
       assetsPanel.style.display = 'none';
       return;
     }
-    assetsPanel.style.display = 'block';
+    assetsPanel.style.display = 'flex';
     assetsCountEl.textContent = String(currentAssets.length);
     const hasPendingUpload = currentAssets.some((a) => !a.uploadedUrl);
     uploadAllBtn.style.display = hasPendingUpload ? 'inline-flex' : 'none';
 
     assetListEl.innerHTML = '';
     for (const asset of currentAssets) {
-      const card = document.createElement('div');
-      card.className = 'asset-card';
+      const chip = document.createElement('div');
+      chip.className = 'asset-chip';
 
-      const nameEl = document.createElement('div');
-      nameEl.className = 'asset-name';
-      nameEl.textContent = `${asset.kind === 'image' ? '🖼' : '📎'} ${asset.filename}`;
-      card.appendChild(nameEl);
-
-      const urlEl = document.createElement('div');
-      urlEl.className = 'asset-url';
-      if (asset.uploadedUrl) {
-        urlEl.textContent = `已上传: ${asset.uploadedUrl}`;
-      } else if (asset.error) {
-        urlEl.textContent = `上传失败: ${asset.error}`;
-      } else {
-        urlEl.textContent = `本地占位: ${asset.placeholderPath || asset.filename}`;
-      }
-      card.appendChild(urlEl);
-
-      const actions = document.createElement('div');
-      actions.className = 'toolbar-group';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'asset-chip-name';
+      nameEl.title = asset.uploadedUrl || asset.placeholderPath || asset.filename;
+      nameEl.textContent = asset.filename;
+      chip.appendChild(nameEl);
 
       const dlBtn = document.createElement('button');
       dlBtn.type = 'button';
-      dlBtn.className = 'btn btn-sm';
+      dlBtn.className = 'btn btn-sm btn-ghost';
       dlBtn.textContent = '下载';
       dlBtn.addEventListener('click', () => downloadBlob(asset.data, asset.filename, asset.mimeType));
-      actions.appendChild(dlBtn);
+      chip.appendChild(dlBtn);
 
       if (asset.uploadedUrl) {
         const cpBtn = document.createElement('button');
         cpBtn.type = 'button';
-        cpBtn.className = 'btn btn-sm';
-        cpBtn.textContent = '复制 URL';
+        cpBtn.className = 'btn btn-sm btn-ghost';
+        cpBtn.textContent = '复制链接';
         cpBtn.addEventListener('click', async () => {
           await copyToClipboard(asset.uploadedUrl!);
-          showToast('已复制资源 URL', 'ok');
+          showToast('已复制链接', 'ok');
         });
-        actions.appendChild(cpBtn);
+        chip.appendChild(cpBtn);
       }
 
-      card.appendChild(actions);
-      assetListEl.appendChild(card);
+      assetListEl.appendChild(chip);
     }
   };
 
   const handleFiles = async (files: File[]) => {
     try {
-      setStatus('正在处理文件...', 'info');
+      setStatus('转换中...', 'info');
       const res = await cfg.onConvertFiles(files, { setStatus });
       rawMarkdown = res.rawMarkdown;
       currentSourceName = res.sourceName;
@@ -228,12 +196,13 @@ export function createToMdWorkspace(
       applyFormattedOutput();
       renderAssets();
       if (res.warnings && res.warnings.length > 0) {
-        setStatus(`转换完成（含 ${res.warnings.length} 条提示）：${res.warnings[0]}`, 'warn');
+        setStatus(res.warnings[0], 'warn');
       } else {
-        setStatus(`转换完成：${res.sourceName}`, 'ok');
+        setStatus('');
+        showToast(`已转换 ${res.sourceName}`, 'ok');
       }
     } catch (err) {
-      setStatus(`转换失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      setStatus(err instanceof Error ? err.message : String(err), 'error');
     }
   };
 
@@ -257,7 +226,7 @@ export function createToMdWorkspace(
     previewMode = !previewMode;
     editor.style.display = previewMode ? 'none' : 'block';
     previewBox.style.display = previewMode ? 'block' : 'none';
-    toggleBtn.textContent = previewMode ? '返回源码编辑' : '切换预览';
+    toggleBtn.textContent = previewMode ? '源码' : '预览';
     if (previewMode) {
       await renderPreviewIfActive();
     }
@@ -265,16 +234,16 @@ export function createToMdWorkspace(
 
   container.querySelector('[data-action="copy-md"]')?.addEventListener('click', async () => {
     if (!editor.value) {
-      showToast('暂无可复制的 Markdown 内容', 'error');
+      showToast('暂无内容', 'error');
       return;
     }
     const ok = await copyToClipboard(editor.value);
-    showToast(ok ? '已复制 Markdown 到剪贴板' : '复制失败', ok ? 'ok' : 'error');
+    showToast(ok ? '已复制' : '复制失败', ok ? 'ok' : 'error');
   });
 
   container.querySelector('[data-action="download-md"]')?.addEventListener('click', () => {
     if (!editor.value) {
-      showToast('暂无可下载的 Markdown 内容', 'error');
+      showToast('暂无内容', 'error');
       return;
     }
     downloadBlob(editor.value, replaceFileExtension(currentSourceName, '.md'), 'text/markdown;charset=utf-8');
@@ -283,7 +252,7 @@ export function createToMdWorkspace(
   uploadAllBtn.addEventListener('click', async () => {
     const webdavCfg = getWebDAVConfig();
     if (!isWebDAVReady(webdavCfg)) {
-      showToast('请先点击右上角配置并启用 WebDAV', 'error');
+      showToast('请先配置并启用 WebDAV', 'error');
       return;
     }
     uploadAllBtn.disabled = true;
@@ -292,7 +261,7 @@ export function createToMdWorkspace(
       const dirCache = new Set<string>();
       for (const asset of currentAssets) {
         if (asset.uploadedUrl) continue;
-        setStatus(`正在上传 ${asset.filename} 至 WebDAV...`, 'info');
+        setStatus(`正在上传 ${asset.filename}...`, 'info');
         const uploaded = await uploadAssetToWebDAV(webdavCfg, asset, dirCache);
         asset.uploadedUrl = uploaded.publicUrl;
         asset.error = undefined;
@@ -302,10 +271,10 @@ export function createToMdWorkspace(
       }
       applyFormattedOutput();
       renderAssets();
-      setStatus('所有资源已补传至 WebDAV 并替换 Markdown 链接', 'ok');
-      showToast('WebDAV 补传成功', 'ok');
+      setStatus('');
+      showToast('已上传并替换链接', 'ok');
     } catch (err) {
-      setStatus(`补传失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      setStatus(err instanceof Error ? err.message : String(err), 'error');
     } finally {
       uploadAllBtn.disabled = false;
     }
@@ -323,7 +292,7 @@ export function createToMdWorkspace(
 
   container.querySelector('[data-action="insert-webdav-asset"]')?.addEventListener('click', () => {
     if (!isWebDAVReady(getWebDAVConfig())) {
-      showToast('请先在右上角配置并启用 WebDAV', 'error');
+      showToast('请先配置并启用 WebDAV', 'error');
       return;
     }
     extraAssetInput.click();
@@ -339,7 +308,7 @@ export function createToMdWorkspace(
       const dirCache = new Set<string>();
       const snippets: string[] = [];
       for (const f of files) {
-        setStatus(`正在上传 ${f.name} 到 WebDAV...`, 'info');
+        setStatus(`上传 ${f.name}...`, 'info');
         const bytes = new Uint8Array(await f.arrayBuffer());
         const uploaded = await uploadAssetToWebDAV(
           webdavCfg,
@@ -350,9 +319,10 @@ export function createToMdWorkspace(
         snippets.push(isImg ? `![${f.name}](${uploaded.publicUrl})` : `[${f.name}](${uploaded.publicUrl})`);
       }
       insertAtCursor(`\n${snippets.join('\n')}\n`);
-      setStatus(`已上传 ${files.length} 个资源并插入 Markdown 链接`, 'ok');
+      setStatus('');
+      showToast(`已插入 ${files.length} 个链接`, 'ok');
     } catch (err) {
-      setStatus(`上传失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      setStatus(err instanceof Error ? err.message : String(err), 'error');
     }
   });
 

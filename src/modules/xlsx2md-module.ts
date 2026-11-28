@@ -25,7 +25,7 @@ export function createModule(): ModuleController {
         if (!currentFileBuffer) return null;
         const webdavCfg = getWebDAVConfig();
         if (assetMode === 'webdav' && !isWebDAVReady(webdavCfg)) {
-          throw new Error('当前选择了“WebDAV 上传”，但尚未配置或启用 WebDAV。请先点击右上角配置，或切换为“本地占位符”。');
+          throw new Error('请先在右上角配置 WebDAV，或切换图片策略为“本地占位”。');
         }
         return convertXlsxToMd(currentFileBuffer, {
           selectedSheets,
@@ -38,35 +38,31 @@ export function createModule(): ModuleController {
       };
 
       workspace = createToMdWorkspace(container, {
-        title: 'XLSX → Markdown',
-        subtitle: '解析 Excel 多工作表（.xlsx / .xls）、智能展开合并单元格，并支持提取工作表内嵌图片上传至 WebDAV。',
         accept: '.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel',
-        dropLabel: '拖拽 .xlsx / .xls 文件到此处，或点击选择工作簿',
-        dropHint: '支持多 Sheet 勾选导出、Floating 图片及 WPS DISPIMG 单元格图片提取',
+        dropLabel: '拖入或点击选择 .xlsx / .xls 文件',
         multiple: false,
         renderOptionsHtml: () => `
-          <div class="options-bar">
-            <label class="field">
-              <span>内嵌图片处理策略</span>
-              <select class="select" data-opt="assetMode">
-                <option value="webdav" ${assetMode === 'webdav' ? 'selected' : ''}>WebDAV 上传并嵌入 URL（推荐）</option>
-                <option value="placeholder" ${assetMode === 'placeholder' ? 'selected' : ''}>本地占位符（assets/xxx + 资源下载）</option>
-                <option value="base64" ${assetMode === 'base64' ? 'selected' : ''}>Base64 内联</option>
-                <option value="strip" ${assetMode === 'strip' ? 'selected' : ''}>仅保留文字标注 [图片: xxx]</option>
-              </select>
-            </label>
-            <label class="field-inline" style="margin-top:16px;">
-              <input type="checkbox" data-opt="expandMerges" checked />
-              <span>展开合并单元格</span>
-            </label>
-            <label class="field-inline" style="margin-top:16px;">
-              <input type="checkbox" data-opt="skipEmptyRows" checked />
-              <span>过滤空白行</span>
-            </label>
-          </div>
-          <div data-opt="sheet-selector" style="display:none; margin-top:12px;">
-            <div style="font-size:0.82rem; color:var(--text-muted); font-weight:600;">选择要转换的工作表（Sheets）：</div>
-            <div class="sheet-list" data-opt="sheet-list"></div>
+          <div class="control-row">
+            <div class="toolbar-group">
+              <label class="ctrl">
+                <span>图片</span>
+                <select class="select" data-opt="assetMode">
+                  <option value="webdav" ${assetMode === 'webdav' ? 'selected' : ''}>WebDAV 图床</option>
+                  <option value="placeholder" ${assetMode === 'placeholder' ? 'selected' : ''}>本地占位</option>
+                  <option value="base64" ${assetMode === 'base64' ? 'selected' : ''}>Base64</option>
+                  <option value="strip" ${assetMode === 'strip' ? 'selected' : ''}>忽略图片</option>
+                </select>
+              </label>
+              <label class="field-inline">
+                <input type="checkbox" data-opt="expandMerges" checked />
+                <span>展开合并格</span>
+              </label>
+              <label class="field-inline">
+                <input type="checkbox" data-opt="skipEmptyRows" checked />
+                <span>跳过空行</span>
+              </label>
+            </div>
+            <div class="sheet-list" data-opt="sheet-selector" style="display:none;"></div>
           </div>
         `,
         onOptionsMounted: (optionsEl) => {
@@ -108,31 +104,34 @@ export function createModule(): ModuleController {
             return checked.length > 0 ? checked : sheets.map((s) => s.name);
           };
 
-          if (sheetBoxEl && sheets.length > 0) {
-            sheetBoxEl.style.display = 'block';
-            const listEl = sheetBoxEl.querySelector('[data-opt="sheet-list"]') as HTMLElement;
-            listEl.innerHTML = '';
-            for (const s of sheets) {
-              const label = document.createElement('label');
-              label.className = 'sheet-chip';
-              const chk = document.createElement('input');
-              chk.type = 'checkbox';
-              chk.value = s.name;
-              chk.checked = true;
-              chk.addEventListener('change', async () => {
-                const selected = getSelected();
-                const res = await runWorkbookConvert(selected, setStatus);
-                if (res) {
-                  const editor = container.querySelector('[data-role="output-editor"]') as HTMLTextAreaElement;
-                  if (editor) {
-                    editor.value = res.markdown;
-                    editor.dispatchEvent(new Event('input'));
+          if (sheetBoxEl) {
+            sheetBoxEl.innerHTML = '';
+            if (sheets.length > 1) {
+              sheetBoxEl.style.display = 'flex';
+              for (const s of sheets) {
+                const label = document.createElement('label');
+                label.className = 'sheet-chip';
+                const chk = document.createElement('input');
+                chk.type = 'checkbox';
+                chk.value = s.name;
+                chk.checked = true;
+                chk.addEventListener('change', async () => {
+                  const selected = getSelected();
+                  const res = await runWorkbookConvert(selected, setStatus);
+                  if (res) {
+                    const editor = container.querySelector('[data-role="output-editor"]') as HTMLTextAreaElement;
+                    if (editor) {
+                      editor.value = res.markdown;
+                      editor.dispatchEvent(new Event('input'));
+                    }
                   }
-                }
-              });
-              label.appendChild(chk);
-              label.appendChild(document.createTextNode(`${s.name} (${s.rowCount}×${s.colCount})`));
-              listEl.appendChild(label);
+                });
+                label.appendChild(chk);
+                label.appendChild(document.createTextNode(s.name));
+                sheetBoxEl.appendChild(label);
+              }
+            } else {
+              sheetBoxEl.style.display = 'none';
             }
           }
 

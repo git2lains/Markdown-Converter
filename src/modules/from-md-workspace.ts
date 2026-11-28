@@ -1,8 +1,6 @@
 import { downloadBlob, showToast } from '../utils/download';
 
 export interface FromMdWorkspaceConfig {
-  title: string;
-  subtitle: string;
   sampleMarkdown: string;
   exportLabel: string;
   renderOptionsHtml: () => string;
@@ -22,40 +20,28 @@ export function createFromMdWorkspace(
   cfg: FromMdWorkspaceConfig,
 ): { setMarkdownFile: (file: File) => Promise<void> } {
   container.innerHTML = `
-    <div class="workspace-header">
-      <div>
-        <h2>${cfg.title}</h2>
-        <p class="workspace-subtitle">${cfg.subtitle}</p>
-      </div>
-      <div class="toolbar-group">
-        <button type="button" class="btn btn-sm" data-action="load-sample">载入示例 Markdown</button>
-        <button type="button" class="btn btn-sm" data-action="upload-md">打开 .md 文件</button>
-        <input type="file" data-role="md-file-input" accept=".md,.markdown,.txt,text/markdown,text/plain" style="display:none;" />
-      </div>
-    </div>
-
-    <div class="split-grid">
-      <div class="panel">
-        <div class="toolbar">
-          <strong style="font-size:0.92rem;">Markdown 输入</strong>
+    <div class="workspace-card">
+      <div class="editor-bar">
+        <div class="toolbar-group">
+          <button type="button" class="btn btn-sm" data-action="upload-md">导入 .md</button>
+          <input type="file" data-role="md-file-input" accept=".md,.markdown,.txt,text/markdown,text/plain" style="display:none;" />
+          <button type="button" class="btn btn-sm btn-ghost" data-action="load-sample">示例</button>
           <button type="button" class="btn btn-sm btn-ghost" data-action="clear-md">清空</button>
+          <span class="meta-text" data-role="preview-slot"></span>
         </div>
-        <textarea
-          class="textarea"
-          data-role="md-input"
-          placeholder="在此粘贴 LLM 输出的 Markdown 或表格内容，或点击右上角打开本地 .md 文件..."
-        ></textarea>
+
+        <div class="toolbar-group">
+          <div class="toolbar-group" data-role="options-slot"></div>
+          <button type="button" class="btn btn-sm btn-primary" data-action="export-file">${cfg.exportLabel}</button>
+        </div>
       </div>
 
-      <div class="panel">
-        <div class="toolbar">
-          <strong style="font-size:0.92rem;">结构解析与导出设置</strong>
-          <button type="button" class="btn btn-primary" data-action="export-file">${cfg.exportLabel}</button>
-        </div>
-        <div data-role="options-slot"></div>
-        <div data-role="preview-slot" class="status-banner" style="margin-top:12px;"></div>
-        <div data-role="export-status" class="status-banner" style="display:none;"></div>
-      </div>
+      <textarea
+        class="textarea"
+        data-role="md-input"
+        placeholder="粘贴 Markdown，或直接拖入 .md 文件..."
+      ></textarea>
+      <div data-role="export-status" class="status-banner" style="display:none;"></div>
     </div>
   `;
 
@@ -73,10 +59,25 @@ export function createFromMdWorkspace(
   };
 
   cfg.onOptionsMounted?.(optionsSlot, refreshPreview);
-  inputEl.value = cfg.sampleMarkdown;
   refreshPreview();
 
   inputEl.addEventListener('input', refreshPreview);
+
+  const setMarkdownFile = async (file: File) => {
+    inputEl.value = await file.text();
+    refreshPreview();
+    showToast(`已载入 ${file.name}`, 'ok');
+  };
+
+  // Allow direct drag-and-drop onto textarea
+  inputEl.addEventListener('dragover', (e) => e.preventDefault());
+  inputEl.addEventListener('drop', (e) => {
+    const file = e.dataTransfer?.files?.[0];
+    if (file) {
+      e.preventDefault();
+      void setMarkdownFile(file);
+    }
+  });
 
   container.querySelector('[data-action="load-sample"]')?.addEventListener('click', () => {
     inputEl.value = cfg.sampleMarkdown;
@@ -85,18 +86,13 @@ export function createFromMdWorkspace(
 
   container.querySelector('[data-action="clear-md"]')?.addEventListener('click', () => {
     inputEl.value = '';
+    statusEl.style.display = 'none';
     refreshPreview();
   });
 
   container.querySelector('[data-action="upload-md"]')?.addEventListener('click', () => {
     fileInput.click();
   });
-
-  const setMarkdownFile = async (file: File) => {
-    inputEl.value = await file.text();
-    refreshPreview();
-    showToast(`已载入 ${file.name}`, 'ok');
-  };
 
   fileInput.addEventListener('change', () => {
     const file = fileInput.files?.[0];
@@ -110,21 +106,13 @@ export function createFromMdWorkspace(
       return;
     }
     exportBtn.disabled = true;
-    statusEl.style.display = 'block';
-    statusEl.className = 'status-banner';
-    statusEl.textContent = '正在生成导出文件...';
+    statusEl.style.display = 'none';
     try {
       const res = await cfg.onExport(inputEl.value);
       downloadBlob(res.bytes, res.filename, res.mimeType);
-      if (res.warnings && res.warnings.length > 0) {
-        statusEl.className = 'status-banner warn';
-        statusEl.textContent = `${res.summary}（提示：${res.warnings[0]}）`;
-      } else {
-        statusEl.className = 'status-banner ok';
-        statusEl.textContent = res.summary;
-      }
       showToast(`已导出 ${res.filename}`, 'ok');
     } catch (err) {
+      statusEl.style.display = 'block';
       statusEl.className = 'status-banner error';
       statusEl.textContent = err instanceof Error ? err.message : String(err);
     } finally {

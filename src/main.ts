@@ -1,62 +1,15 @@
 import './styles/main.css';
 import { getWebDAVConfig, isWebDAVReady, onWebDAVConfigChange } from './services/webdav-store';
 import type { ModuleController, ModuleDescriptor, ModuleId } from './types/index';
+import { showToast } from './utils/download';
 
 const MODULES: ModuleDescriptor[] = [
-  {
-    id: 'docx2md',
-    title: 'DOCX → Markdown',
-    shortTitle: 'docx2md',
-    direction: 'to-md',
-    badge: 'Word 转 LLM 上下文',
-    description: '解析 Word 标题、列表、表格及图片/附件，支持 WebDAV 上传后自动嵌入链接。',
-    acceptExtensions: ['.docx'],
-  },
-  {
-    id: 'csv2md',
-    title: 'CSV → Markdown',
-    shortTitle: 'csv2md',
-    direction: 'to-md',
-    badge: '表格文本化',
-    description: '自动识别 UTF-8/GB18030 与分隔符，一键生成对齐规范的 GFM Markdown 表格。',
-    acceptExtensions: ['.csv', '.tsv'],
-  },
-  {
-    id: 'xlsx2md',
-    title: 'XLSX → Markdown',
-    shortTitle: 'xlsx2md',
-    direction: 'to-md',
-    badge: 'Excel 工作簿解析',
-    description: '支持多 Sheet 勾选、合并单元格展开以及内嵌图片提取与 WebDAV 上传。',
-    acceptExtensions: ['.xlsx', '.xls'],
-  },
-  {
-    id: 'md2docx',
-    title: 'Markdown → DOCX',
-    shortTitle: 'md2docx',
-    direction: 'from-md',
-    badge: '导出 Word 文档',
-    description: '将 LLM 生成的 Markdown 排版为结构清晰的 .docx 文档，支持表格与图片嵌入。',
-    acceptExtensions: ['.md', '.markdown'],
-  },
-  {
-    id: 'md2csv',
-    title: 'Markdown → CSV',
-    shortTitle: 'md2csv',
-    direction: 'from-md',
-    badge: '提取表格数据',
-    description: '提取 Markdown 内单个或多个表格，附带 UTF-8 BOM 防止 Excel 打开乱码。',
-    acceptExtensions: [],
-  },
-  {
-    id: 'md2xlsx',
-    title: 'Markdown → XLSX',
-    shortTitle: 'md2xlsx',
-    direction: 'from-md',
-    badge: '导出多表 Excel',
-    description: '自动将多个 Markdown 表格拆分为多个 Excel Sheet，保留超链接与数字格式。',
-    acceptExtensions: [],
-  },
+  { id: 'docx2md', title: 'DOCX → MD', direction: 'to-md', acceptExtensions: ['.docx'] },
+  { id: 'csv2md', title: 'CSV → MD', direction: 'to-md', acceptExtensions: ['.csv', '.tsv'] },
+  { id: 'xlsx2md', title: 'XLSX → MD', direction: 'to-md', acceptExtensions: ['.xlsx', '.xls'] },
+  { id: 'md2docx', title: 'MD → DOCX', direction: 'from-md', acceptExtensions: ['.md', '.markdown'] },
+  { id: 'md2csv', title: 'MD → CSV', direction: 'from-md', acceptExtensions: [] },
+  { id: 'md2xlsx', title: 'MD → XLSX', direction: 'from-md', acceptExtensions: [] },
 ];
 
 const loadedControllers = new Map<ModuleId, ModuleController>();
@@ -115,99 +68,62 @@ function initApp(): void {
   let currentTheme = getInitialTheme();
   applyTheme(currentTheme);
 
+  const toMdTabs = MODULES.filter((m) => m.direction === 'to-md')
+    .map((m) => `<button type="button" class="tab-btn" data-module="${m.id}">${m.title}</button>`)
+    .join('');
+  const fromMdTabs = MODULES.filter((m) => m.direction === 'from-md')
+    .map((m) => `<button type="button" class="tab-btn" data-module="${m.id}">${m.title}</button>`)
+    .join('');
+
   app.innerHTML = `
     <div class="app-shell">
       <header class="topbar">
         <div class="topbar-inner">
           <button type="button" class="brand" data-action="go-home">
-            <img src="/favicon.svg" alt="" width="28" height="28" />
-            <span class="brand-title">Markdown Converter</span>
-            <span class="brand-sub">LLM 材料工坊 · 浏览器本地解析</span>
+            <img src="/favicon.svg" alt="" width="22" height="22" />
+            <span>MD Converter</span>
           </button>
+
+          <nav class="nav-tabs" aria-label="转换模块">
+            ${toMdTabs}
+            <span class="nav-divider"></span>
+            ${fromMdTabs}
+          </nav>
+
           <div class="topbar-actions">
-            <span class="pill" data-role="chunk-status" title="每个转换板块独立分包，仅在打开时按需加载">
-              按需加载: 0/6 已载入
-            </span>
             <button type="button" class="btn btn-sm" data-action="open-webdav">
               <span class="dot" data-role="webdav-dot"></span>
-              <span data-role="webdav-label">配置 WebDAV</span>
+              <span>WebDAV</span>
             </button>
-            <button type="button" class="btn btn-sm" data-action="toggle-theme">
+            <button type="button" class="btn btn-sm btn-ghost" data-action="toggle-theme">
               ${currentTheme === 'dark' ? '浅色' : '深色'}
             </button>
           </div>
         </div>
       </header>
 
-      <nav class="nav-strip" aria-label="转换模块导航">
-        <div class="nav-strip-inner">
-          <div class="nav-group">
-            <span class="nav-group-label">转入 Markdown</span>
-            ${MODULES.filter((m) => m.direction === 'to-md')
-              .map(
-                (m) => `
-                  <button type="button" class="tab-btn" data-module="${m.id}">
-                    <span>${m.title}</span>
-                    <span class="tab-loaded" style="display:none;" data-loaded-dot="${m.id}"></span>
-                  </button>
-                `,
-              )
-              .join('')}
-          </div>
-          <div class="nav-divider"></div>
-          <div class="nav-group">
-            <span class="nav-group-label">从 Markdown 导出</span>
-            ${MODULES.filter((m) => m.direction === 'from-md')
-              .map(
-                (m) => `
-                  <button type="button" class="tab-btn" data-module="${m.id}">
-                    <span>${m.title}</span>
-                    <span class="tab-loaded" style="display:none;" data-loaded-dot="${m.id}"></span>
-                  </button>
-                `,
-              )
-              .join('')}
-          </div>
-        </div>
-      </nav>
-
       <main class="main-content" data-role="workspace"></main>
 
       <footer class="footer">
-        所有文档解析与转换均在您的浏览器本地完成 · 按需加载分块架构 ·
-        <a href="https://gitlab.com/lains-public/markdown-converter" target="_blank" rel="noopener noreferrer">MIT License © lains</a>
+        <a href="https://gitlab.com/lains-public/markdown-converter" target="_blank" rel="noopener noreferrer">MIT © lains</a>
       </footer>
     </div>
   `;
 
   const workspaceEl = app.querySelector('[data-role="workspace"]') as HTMLElement;
-  const chunkStatusEl = app.querySelector('[data-role="chunk-status"]') as HTMLElement;
   const webdavDotEl = app.querySelector('[data-role="webdav-dot"]') as HTMLElement;
-  const webdavLabelEl = app.querySelector('[data-role="webdav-label"]') as HTMLElement;
   const themeBtn = app.querySelector('[data-action="toggle-theme"]') as HTMLButtonElement;
 
   const refreshWebDAVBadge = () => {
     const ready = isWebDAVReady(getWebDAVConfig());
     webdavDotEl.className = ready ? 'dot ok' : 'dot';
-    webdavLabelEl.textContent = ready ? 'WebDAV 已就绪' : '配置 WebDAV';
   };
   refreshWebDAVBadge();
   onWebDAVConfigChange(() => refreshWebDAVBadge());
 
-  const refreshNavAndChunkStatus = () => {
-    const loadedList = Array.from(loadedControllers.keys());
-    chunkStatusEl.textContent =
-      loadedList.length === 0
-        ? '按需加载: 0/6 已载入'
-        : `按需加载: ${loadedList.length}/6 (${loadedList.join(', ')})`;
-
+  const refreshNav = () => {
     app.querySelectorAll<HTMLButtonElement>('[data-module]').forEach((btn) => {
-      const id = btn.dataset.module as ModuleId;
-      btn.classList.toggle('active', id === activeModuleId);
-      const dot = btn.querySelector<HTMLElement>(`[data-loaded-dot="${id}"]`);
-      if (dot) {
-        dot.style.display = loadedControllers.has(id) ? 'inline-block' : 'none';
-      }
+      btn.classList.toggle('active', (btn.dataset.module as ModuleId) === activeModuleId);
     });
   };
 
@@ -218,55 +134,20 @@ function initApp(): void {
     if (window.location.hash) {
       history.replaceState(null, '', window.location.pathname + window.location.search);
     }
-    refreshNavAndChunkStatus();
+    refreshNav();
 
     workspaceEl.innerHTML = `
-      <section class="hero">
-        <h1>面向 LLM 工作流的浏览器端 Markdown 转换器</h1>
-        <p>
-          将 Word、CSV、Excel 转为高可读性 Markdown 喂给大模型，或把大模型输出的 Markdown 导出为排版文档与数据表。
-          采用<strong>每板块独立 JS 分块</strong>设计，仅在点击对应功能时才加载解析引擎；内嵌图片与附件可通过 WebDAV 自动上传并生成 URL 嵌入。
-        </p>
-
-        <div class="dropzone" data-role="smart-dropzone" style="margin-top:18px;">
-          <div class="dropzone-title">智能文件识别：拖拽 .docx / .csv / .xlsx / .md 到此处</div>
-          <div class="dropzone-sub">自动识别文件类型并按需加载对应转换模块</div>
+      <div class="home-wrap">
+        <div class="dropzone" data-role="smart-dropzone">
+          拖入或点击选择文件（.docx / .csv / .xlsx / .md）
         </div>
         <input type="file" data-role="smart-file-input" accept=".docx,.csv,.tsv,.xlsx,.xls,.md,.markdown" style="display:none;" />
-      </section>
 
-      <div class="launcher-section-title">转入 Markdown（准备 LLM 提示词材料）</div>
-      <div class="card-grid">
-        ${MODULES.filter((m) => m.direction === 'to-md')
-          .map(
-            (m) => `
-              <button type="button" class="module-card" data-launch="${m.id}">
-                <div class="module-card-top">
-                  <span class="module-card-title">${m.title}</span>
-                  <span class="badge">${m.badge}</span>
-                </div>
-                <div class="module-card-desc">${m.description}</div>
-              </button>
-            `,
-          )
-          .join('')}
-      </div>
-
-      <div class="launcher-section-title">从 Markdown 导出（整理 LLM 生成结果）</div>
-      <div class="card-grid">
-        ${MODULES.filter((m) => m.direction === 'from-md')
-          .map(
-            (m) => `
-              <button type="button" class="module-card" data-launch="${m.id}">
-                <div class="module-card-top">
-                  <span class="module-card-title">${m.title}</span>
-                  <span class="badge">${m.badge}</span>
-                </div>
-                <div class="module-card-desc">${m.description}</div>
-              </button>
-            `,
-          )
-          .join('')}
+        <div class="quick-grid">
+          ${MODULES.map(
+            (m) => `<button type="button" class="quick-tile" data-launch="${m.id}">${m.title}</button>`,
+          ).join('')}
+        </div>
       </div>
     `;
 
@@ -283,7 +164,7 @@ function initApp(): void {
       if (detected) {
         void openModule(detected, files);
       } else {
-        alert('未识别的文件后缀，请点击下方对应转换模块或选择 .docx / .csv / .xlsx / .md 文件。');
+        showToast('不支持该文件格式', 'error');
       }
     };
     smartDrop.addEventListener('click', () => smartInput.click());
@@ -318,11 +199,11 @@ function initApp(): void {
     if (window.location.hash !== `#${id}`) {
       window.location.hash = `#${id}`;
     }
-    refreshNavAndChunkStatus();
+    refreshNav();
 
     const cached = loadedControllers.get(id);
     if (!cached) {
-      workspaceEl.innerHTML = `<div class="loading-box">正在按需加载 <strong>${id}</strong> 模块...</div>`;
+      workspaceEl.innerHTML = `<div class="loading-box">加载中...</div>`;
     }
 
     try {
@@ -335,10 +216,9 @@ function initApp(): void {
 
       if (activeModuleId !== id) return;
       activeController = controller;
-      refreshNavAndChunkStatus();
       await controller.mount(workspaceEl, initialFiles);
     } catch (err) {
-      workspaceEl.innerHTML = `<div class="status-banner error">加载模块 ${id} 失败：${
+      workspaceEl.innerHTML = `<div class="status-banner error">加载失败：${
         err instanceof Error ? err.message : String(err)
       }</div>`;
     }

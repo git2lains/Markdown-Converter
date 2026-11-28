@@ -39,11 +39,11 @@ export interface LLMFormatOptions {
 export interface ModuleDescriptor {
   id: ModuleId;
   title: string;
-  shortTitle: string;
   direction: 'to-md' | 'from-md';
-  description: string;
   acceptExtensions: string[];
-  badge: string;
+  shortTitle?: string;
+  description?: string;
+  badge?: string;
 }
 
 export interface ModuleController {
