@@ -117,3 +117,9 @@ npx wrangler pages deploy dist
 ## 开源协议
 
 本项目基于 [MIT License](./LICENSE) 开源，版权归 **lains** 所有。
+
+---
+
+## 作者主页
+
+- 个人网站：[https://git2lains.github.io/personal-site](https://git2lains.github.io/personal-site)
