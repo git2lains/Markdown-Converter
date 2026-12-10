@@ -105,7 +105,9 @@ function initApp(): void {
       <main class="main-content" data-role="workspace"></main>
 
       <footer class="footer">
-        <a href="https://gitlab.com/lains-public/markdown-converter" target="_blank" rel="noopener noreferrer">MIT © lains</a>
+        <a href="https://gitlab.com/lains-public/markdown-converter" target="_blank" rel="noopener noreferrer">MIT</a>
+        <span class="footer-sep"> © </span>
+        <a href="https://git2lains.github.io/personal-site" target="_blank" rel="noopener noreferrer" class="footer-author">lains</a>
       </footer>
     </div>
   `;

@@ -633,7 +633,21 @@ textarea {
   font-size: 0.75rem;
   color: var(--text-subtle);
   text-align: center;
-  opacity: 0.75;
+  opacity: 0.8;
+}
+
+.footer a {
+  transition: color 0.15s ease;
+}
+
+.footer a.footer-author {
+  color: var(--primary);
+  font-weight: 500;
+}
+
+.footer a:hover {
+  color: var(--primary-hover);
+  text-decoration: underline;
 }
 
 .loading-box {
